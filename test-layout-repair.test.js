@@ -574,5 +574,16 @@ const repair = (s) => repairGfmLayout(s).content;
   );
 }
 
+// 31. Quoted edge labels (`-->|"yes"|`) are valid mermaid, not a parse error.
+{
+  const input = '```mermaid\nflowchart TB\nA["WAF"] -->|"yes"| B["Tunnel"]\n```';
+  const res = repairGfmLayout(input);
+  check(
+    'quoted edge label kept as diagram',
+    res.degraded === 0 && res.content.includes('```mermaid'),
+    res.content
+  );
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

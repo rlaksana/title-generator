@@ -236,14 +236,21 @@ function balanced(line: string): boolean {
   return stack.length === 0 && !inQuote;
 }
 
-/** Double quotes may only delimit labels: a stray quote inside a label breaks
- *  the mermaid parser. */
+/** Double quotes may only delimit labels: a node label (`["text"]`) or an
+ *  edge label (`-->|"text"|`). A stray quote inside a label breaks the parser. */
 function quotesAreDelimiters(line: string): boolean {
   for (let k = 0; k < line.length; k++) {
     if (line[k] !== '"') continue;
     const prev = line.slice(0, k).replace(/\s+$/, '').slice(-1);
     const next = line.slice(k + 1).replace(/^\s+/, '')[0] ?? '';
-    if (!/[\[({]/.test(prev) && !/[\]})]/.test(next)) return false;
+    if (
+      !/[\[({]/.test(prev) &&
+      !/[\]})]/.test(next) &&
+      prev !== '|' &&
+      next !== '|'
+    ) {
+      return false;
+    }
   }
   return true;
 }
