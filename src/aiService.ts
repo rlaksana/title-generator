@@ -411,8 +411,11 @@ class OpenRouterStrategy implements AIProviderStrategy {
 
     if (effortPayload.reasoning) {
       body.reasoning = effortPayload.reasoning;
-    } else if (settings.openRouterReasoningEnabled) {
-      body.reasoning = { enabled: true };
+    } else {
+      // Explicit, because models that reason by default (e.g. deepseek-v4.1
+      // flash) otherwise spend the whole max_tokens budget on reasoning and
+      // return empty content.
+      body.reasoning = { enabled: settings.openRouterReasoningEnabled };
     }
 
     return {
