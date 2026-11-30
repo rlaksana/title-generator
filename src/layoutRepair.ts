@@ -299,11 +299,12 @@ function mermaidToBullets(raw: string[]): string | null {
       continue;
     }
     const edge = t.match(
-      /^([A-Za-z_][A-Za-z0-9_-]*)\s*(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})?\s*(?:-->|---|==>|-\.->|--x|--o|<-->)\s*(?:\|[^|]*\|\s*)?([A-Za-z_][A-Za-z0-9_-]*)/
+      /^([A-Za-z_][A-Za-z0-9_-]*)\s*(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})?\s*(?:-->|---|==>|-\.->|--x|--o|<-->)\s*(?:\|([^|]*)\|)?\s*([A-Za-z_][A-Za-z0-9_-]*)/
     );
     if (edge) {
+      const label = (edge[2] ?? '').trim().replace(/^"|"$/g, '');
       items.push(
-        `${'  '.repeat(depth)}- ${name(edge[1])} → ${name(edge[2])}`
+        `${'  '.repeat(depth)}- ${name(edge[1])} → ${name(edge[3])}${label ? ` (${label})` : ''}`
       );
       continue;
     }
@@ -411,8 +412,9 @@ export function repairGfmLayout(
           repaired++;
         } else {
           const fallback =
-            mermaidToBullets(body) ??
-            [`${closing}text`, ...body, closing].join('\n');
+            (mermaidToBullets(body) ??
+              [`${closing}text`, ...body, closing].join('\n')) +
+            '\n<!--forge:degraded-->';
           const token = `<!--forge-diagram-${degradedBlocks.length}-->`;
           degradedBlocks.push({
             token,

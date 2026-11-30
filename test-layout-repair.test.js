@@ -515,5 +515,15 @@ const repair = (s) => repairGfmLayout(s).content;
   );
 }
 
+// 26. Fallback keeps edge labels and carries a degraded marker.
+{
+  const doc = '```mermaid\nflowchart TB\nA["WAF"] -->|yes| B["Tunnel"]\nB --> C["x"; oops [\n```';
+  const out = repair(doc);
+  check('bullet fallback keeps edge labels', out.includes('WAF → Tunnel (yes)'), out);
+  check('degraded fallback carries marker', out.includes('<!--forge:degraded-->'), out);
+  const textFence = repair('```mermaid\nflowchart TB\nA[broken --> B["ok"]\n```');
+  check('text fence carries marker', textFence.includes('<!--forge:degraded-->'), textFence);
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);
