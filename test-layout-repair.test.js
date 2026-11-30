@@ -414,6 +414,8 @@ const repair = (s) => repairGfmLayout(s).content;
     '| Label | Nilai |',
     '| --- | --- |',
     '| A | B |',
+    '| C | D |',
+    '| E | F |',
   ].join('\n');
   check(
     'acceptRepairedLayout accepts a table',
@@ -523,6 +525,17 @@ const repair = (s) => repairGfmLayout(s).content;
   check('degraded fallback carries marker', out.includes('<!--forge:degraded-->'), out);
   const textFence = repair('```mermaid\nflowchart TB\nA[broken --> B["ok"]\n```');
   check('text fence carries marker', textFence.includes('<!--forge:degraded-->'), textFence);
+}
+
+// 27. Rebuilds must keep the source labels.
+{
+  const labels = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa'];
+  const source = labels.join('\n\n');
+  const table = (n) =>
+    ['| Label |', '| --- |', ...labels.slice(0, n).map((l) => `| ${l} |`)].join('\n');
+  check('all labels accepted', acceptRepairedLayout(table(10), source) === table(10));
+  check('one label missing allowed', acceptRepairedLayout(table(9), source) === table(9));
+  check('two labels dropped rejected', acceptRepairedLayout(table(8), source) === null);
 }
 
 console.log(`\n${pass} pass / ${fail} fail`);

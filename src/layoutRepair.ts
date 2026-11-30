@@ -561,6 +561,19 @@ export function acceptRepairedLayout(
   if (text.length < Math.max(20, Math.floor(source.length * 0.2))) return null;
   if (text.length > source.length * 8 + 500) return null;
 
+  // Fidelity: a rebuild may merge or reorder labels, never drop most of them.
+  // Decoration (*, _, `) is ignored so bold source labels still match a table.
+  const plain = (s: string): string => s.toLowerCase().replace(/[*_`]/g, '');
+  const labels = source
+    .split('\n\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (labels.length > 0) {
+    const hay = plain(text);
+    const missing = labels.filter((l) => !hay.includes(plain(l))).length;
+    if (missing > Math.floor(labels.length * 0.1)) return null;
+  }
+
   const lines = text.split('\n');
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
