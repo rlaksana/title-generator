@@ -56,6 +56,8 @@ const OTHER_MERMAID_HEADER =
 const BOX_CHARS = /[─│┌┐└┘├┤┬┴┼╔╗╚╝║═╬┏┓┗┛┣┫┳┻╋]/;
 const ARROW_CHARS = /[→←↑↓⟶⇄⇉]/g;
 const EDGE_ISH = /-->|---|-\.->|==>|--x|--o|<-->|:::/;
+/** AI answers are published to a public Gist: never accept active markup. */
+const UNSAFE_HTML = /<\s*(script|iframe|object|embed)\b|on[a-z]+\s*=|javascript:/i;
 
 /** A truncated answer leaves an odd fence count behind: the rest of the note
  *  would render inside that fence. */
@@ -511,6 +513,7 @@ export function repairGfmLayout(
  */
 export function acceptRepairedDiagram(candidate: string): string | null {
   if (!candidate || candidate.trim() === '') return null;
+  if (UNSAFE_HTML.test(candidate)) return null;
   const lines = candidate.replace(/\r\n/g, '\n').split('\n');
   let body: string[] | null = null;
 
@@ -551,6 +554,7 @@ export function acceptRepairedLayout(
   if (!text || /^NONE\.?$/i.test(text)) return null;
   if (text.includes('<<GFM_BODY')) return null;
   if (!hasBalancedFences(text) || text.includes('<!--forge-')) return null;
+  if (UNSAFE_HTML.test(text)) return null;
   if (text === source.trim()) return null;
   if (text.length < Math.max(20, Math.floor(source.length * 0.2))) return null;
   if (text.length > source.length * 8 + 500) return null;

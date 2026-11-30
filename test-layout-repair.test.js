@@ -502,5 +502,18 @@ const repair = (s) => repairGfmLayout(s).content;
   check('rejects placeholder echo', acceptRepairedLayout(echo, source) === null);
 }
 
+// 25. Unsafe HTML in AI answers is rejected.
+{
+  const source = ['A', 'B', 'C', 'D', 'E', 'F'].join('\n\n');
+  const script = '| a | b |\n| --- | --- |\n<script>x</script>';
+  check('rejects script tag', acceptRepairedLayout(script, source) === null);
+  const handler = '| a | b |\n| --- | --- |\n<img src=x onerror=alert(1)>';
+  check('rejects inline handler', acceptRepairedLayout(handler, source) === null);
+  check(
+    'rejects script in mermaid',
+    acceptRepairedDiagram('```mermaid\nsequenceDiagram\nA->>B: <script>x</script>\n```') === null
+  );
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);
