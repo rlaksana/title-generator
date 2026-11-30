@@ -32,3 +32,16 @@ Severity = impact on a published Gist, not effort.
   source, invisible in the rendered page.
 - **D3 (cap).** At most 3 AI repair calls per paste (`MAX_AI_REPAIRS`), 20 s
   timeout each (`REPAIR_TIMEOUT_MS`).
+
+## Status (2026-11-30)
+
+F1–F8 and F12 are implemented by plan tasks 1–8
+(`docs/superpowers/plans/2026-11-30-layout-repair-hardening-fixes.md`):
+unbalanced-fence and placeholder-echo rejection, unsafe-HTML rejection in both
+gates, edge labels + `<!--forge:degraded-->` in the fallback, label-fidelity
+gate, `isStructurallySound`, the extracted `repairLayoutWithAI` pipeline
+(cap + timeout + `<!--forge:ai-rebuilt-->` + info-level summary), the
+four-card detection threshold, and the `gfmPrompt` override log.
+
+F9 is resolved by D1 (publish with fallback). F10 and F11 remain non-goals,
+mitigated only by the markers and the honest Notice.

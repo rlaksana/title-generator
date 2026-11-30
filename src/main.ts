@@ -406,6 +406,14 @@ export default class TitleGeneratorPlugin extends Plugin {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loadedData);
     // gfmPrompt has no UI editor, so a stored copy is always a stale default.
     // Force the shipped prompt so prompt fixes reach existing installs.
+    if (
+      loadedData.gfmPrompt &&
+      loadedData.gfmPrompt !== DEFAULT_SETTINGS.gfmPrompt
+    ) {
+      this.logger.debug(
+        'Discarding a stored gfmPrompt that differs from the shipped default (no UI editor).'
+      );
+    }
     this.settings.gfmPrompt = DEFAULT_SETTINGS.gfmPrompt;
   }
 
