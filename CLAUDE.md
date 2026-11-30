@@ -16,6 +16,7 @@
 
 ## Git Workflow
 - Auto version bump on every push (CI-side): bump commit `chore: bump version to X.Y.Z [skip ci]` modifies the ROOT `manifest.json` + `package.json` + `versions.json` (verified: `a84f54c`). CI does NOT touch `dist/` — dist artifacts go stale until a local `npm run build` + `chore: sync dist artifacts to X.Y.Z` commit (pattern: `1ce3de1`). That is why local builds after a rebase can show dist changes: they are version-sync noise, commit them as a separate chore, never mixed into feature commits.
+- **Every push to `main` publishes a release**: `release.yml` triggers on push (plus `workflow_dispatch`), runs `npm install --legacy-peer-deps` + `npm run build` (no tests), auto-increments from the latest release tag, creates the GitHub release, then commits `chore: bump version to X.Y.Z [skip ci]` and pushes it to `main`. A head commit containing `[skip ci]` skips the entire run — never put it on a local dist commit.
 - Always `git pull --rebase` before push if remote has new commits. Use `git stash push -u -m "..."` if working tree has uncommitted changes (including the auto-bumped dist files), then `git pull --rebase`, then `git stash pop`.
 - If push rejected: `git stash && git pull --rebase && git stash pop && git push`
 - **Pre-push cleanup**: stale tracked-but-deleted folders (e.g. `openspec/archive/`, `.quint/`) and auto-bumped dist files can accumulate in the working tree across sessions. `git status -s` before push and decide explicitly whether to include them — never `git add -A` blindly.
