@@ -1,6 +1,6 @@
-import { Notice } from 'obsidian';
 import { getLogger } from './logger';
-import { ERROR_MESSAGES, UI_CONFIG } from './constants';
+import { ERROR_MESSAGES } from './constants';
+import { showProblem } from './noticeService';
 import type { AIProvider } from './types';
 
 /**
@@ -227,29 +227,15 @@ export class ErrorHandler {
    * Show user-friendly notification
    */
   private showUserNotification(error: TitleGeneratorError): void {
-    const duration = this.getNotificationDuration(error);
     // The concrete reason comes first: the canned userMessage alone is what
     // made failures unreadable ("Title generation failed. Please try again.").
     const text =
       error.message && error.message !== error.userMessage
         ? `${error.message}\n${error.userMessage}`
         : error.userMessage;
-    const notice = new Notice(text, duration);
-    // Diagnostics the Notice cannot show sit behind one click, so the user has
-    // somewhere to look without opening DevTools.
-    try {
-      const button = notice.noticeEl.createEl('button', {
-        text: 'Copy details',
-      });
-      button.onclick = () => {
-        navigator.clipboard.writeText(this.formatDetails(error));
-        notice.hide();
-      };
-    } catch (domError) {
-      this.logger.warn('Could not attach the copy-details button', {
-        error: String(domError),
-      });
-    }
+    // Problem notices stay until dismissed, and Copy carries the full
+    // diagnostic block, so the user never has to race the toast.
+    showProblem(text, this.formatDetails(error));
   }
 
   /**
@@ -268,26 +254,7 @@ export class ErrorHandler {
     return lines.join('\n');
   }
 
-  /**
-   * Get appropriate notification duration based on error severity
-   */
-  private getNotificationDuration(error: TitleGeneratorError): number {
-    switch (error.code) {
-      case 'API_KEY_ERROR':
-      case 'UNAUTHORIZED':
-      case 'FORBIDDEN':
-        return UI_CONFIG.NOTIFICATION_DURATION.LONG;
-
-      case 'RATE_LIMIT':
-      case 'TIMEOUT':
-      case 'NETWORK_ERROR':
-        return UI_CONFIG.NOTIFICATION_DURATION.MEDIUM;
-
-      default:
-        return UI_CONFIG.NOTIFICATION_DURATION.SHORT;
-    }
-  }
-
+  
   /**
    * Create a configuration error
    */
@@ -386,15 +353,18 @@ export class ErrorHandler {
     const errorCount = processedErrors.length;
     const uniqueTypes = [...new Set(processedErrors.map((e) => e.code))];
 
+    const details = processedErrors
+      .map((e) => this.formatDetails(e))
+      .join('\n\n');
     if (uniqueTypes.length === 1) {
-      new Notice(
+      showProblem(
         `${errorCount} operations failed: ${processedErrors[0].userMessage}`,
-        UI_CONFIG.NOTIFICATION_DURATION.MEDIUM
+        details
       );
     } else {
-      new Notice(
-        `${errorCount} operations failed with various errors. Check console for details.`,
-        UI_CONFIG.NOTIFICATION_DURATION.MEDIUM
+      showProblem(
+        `${errorCount} operations failed with various errors. Copy shows every one.`,
+        details
       );
     }
   }

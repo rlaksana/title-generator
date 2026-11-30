@@ -1,4 +1,4 @@
-import { Notice, requestUrl } from 'obsidian';
+import { requestUrl } from 'obsidian';
 import { sanitizeFilename, truncateTitle } from './utils';
 
 /**
@@ -37,6 +37,7 @@ import {
   getCachedCapabilities,
 } from './effortService';
 import { describeEmptyResponse } from './aiDiagnostics';
+import { showNotice } from './noticeService';
 
 /**
  * Normalize a custom Anthropic base URL: trim whitespace, strip trailing slashes.
@@ -545,7 +546,7 @@ export class AIService {
         currentPrompt = initialPrompt;
         currentContent = content;
       } else {
-        new Notice(`Title still too long. Refining... (Attempt ${attempt})`);
+        showNotice(`Title still too long. Refining... (Attempt ${attempt})`);
         currentPrompt = settings.refinePrompt
           .replace('{max_length}', settings.maxTitleLength.toString())
           .replace('{title}', title);

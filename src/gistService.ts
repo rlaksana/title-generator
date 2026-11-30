@@ -1,4 +1,5 @@
-import { Notice, requestUrl } from 'obsidian';
+import { requestUrl } from 'obsidian';
+import { showProblem } from './noticeService';
 
 /**
  * Result of a Gist publish operation
@@ -238,7 +239,7 @@ export class GistService {
       }
 
       if (response.status === 401) {
-        new Notice('GitHub authentication failed. Please check your PAT.', 7000);
+        showProblem('GitHub authentication failed. Please check your PAT.');
         return {
           success: false,
           error: 'Authentication failed. Please check your GitHub PAT.',
@@ -316,7 +317,7 @@ export class GistService {
       }
 
       if (response.status === 401) {
-        new Notice('GitHub authentication failed. Please check your PAT.', 7000);
+        showProblem('GitHub authentication failed. Please check your PAT.');
         return {
           success: false,
           error: 'Authentication failed. Please check your GitHub PAT.',
@@ -367,7 +368,7 @@ export class GistService {
       }
 
       if (response.status === 401) {
-        new Notice('GitHub authentication failed. Please check your PAT.', 7000);
+        showProblem('GitHub authentication failed. Please check your PAT.');
         return {
           success: false,
           error: 'Authentication failed. Please check your GitHub PAT.',
@@ -434,7 +435,7 @@ export class GistService {
 
       // 401 Unauthorized
       if (response.status === 401) {
-        new Notice('GitHub authentication failed. Cannot delete Gist.', 7000);
+        showProblem('GitHub authentication failed. Cannot delete Gist.');
         return {
           success: false,
           error: 'Authentication failed. Please check your GitHub PAT.',

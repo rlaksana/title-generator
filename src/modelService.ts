@@ -1,4 +1,5 @@
-import { Notice, requestUrl } from 'obsidian';
+import { requestUrl } from 'obsidian';
+import { showProblem } from './noticeService';
 import type {
   AIProvider,
   TitleGeneratorSettings,
@@ -59,10 +60,7 @@ export class ModelService {
       console.error(`Failed to refresh models for ${provider}:`, error);
       const errorMessage = this.getErrorMessage(error);
       await this.cacheError(provider, errorMessage);
-      new Notice(
-        `Failed to load models for ${provider}: ${errorMessage}`,
-        7000
-      );
+      showProblem(`Failed to load models for ${provider}: ${errorMessage}`);
       return [];
     } finally {
       // Clear loading state

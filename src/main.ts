@@ -2,7 +2,6 @@ import {
   App,
   Editor,
   MarkdownView,
-  Notice,
   Plugin,
   Setting,
   TFile,
@@ -23,6 +22,7 @@ import { PLUGIN_NAME, UI_CONFIG } from './constants';
 import { GfmService } from './gfmService';
 import { repairLayoutWithAI } from './layoutRepairPipeline';
 import { GistService } from './gistService';
+import { showNotice, showProblem } from './noticeService';
 import type {
   TitleGeneratorSettings,
   FileOperationResult,
@@ -76,7 +76,7 @@ export default class TitleGeneratorPlugin extends Plugin {
         callback: () => {
           const file = this.app.workspace.getActiveFile();
           if (!file) {
-            new Notice('No active file found.');
+            showProblem('No active file found.');
             return;
           }
           this.copyTitleAndGistLink(file);
@@ -104,7 +104,7 @@ export default class TitleGeneratorPlugin extends Plugin {
 
             const clipboardText = await navigator.clipboard.readText();
             if (!clipboardText.trim()) {
-              new Notice('Clipboard is empty.');
+              showProblem('Clipboard is empty.');
               return;
             }
             // Check if current tab is empty (no MarkdownView = "No file is open")
@@ -134,7 +134,7 @@ export default class TitleGeneratorPlugin extends Plugin {
               attempts++;
             }
             if (!activeFile) {
-              new Notice('Failed to create new note.');
+              showProblem('Failed to create new note.');
               return;
             }
             // Replace content with clipboard
@@ -145,7 +145,7 @@ export default class TitleGeneratorPlugin extends Plugin {
             // Normal flow - no forced GFM or Gist
             await this.processSingleFile(activeFile, clipboardText);
           } catch (error) {
-            new Notice(`Failed to paste to note: ${(error as Error).message}`);
+            showProblem(`Failed to paste to note: ${(error as Error).message}`);
           }
         },
       });
@@ -156,7 +156,7 @@ export default class TitleGeneratorPlugin extends Plugin {
         editorCallback: async (editor: Editor) => {
           const file = this.app.workspace.getActiveFile();
           if (!file) {
-            new Notice('No active file found.');
+            showProblem('No active file found.');
             return;
           }
           await this.updateGistForFile(file);
@@ -240,7 +240,7 @@ export default class TitleGeneratorPlugin extends Plugin {
           await this.saveSettings();
 
           if (!result.success) {
-            new Notice('Failed to delete Gist from GitHub');
+            showProblem('Failed to delete Gist from GitHub');
           }
         })
       );
@@ -307,7 +307,7 @@ export default class TitleGeneratorPlugin extends Plugin {
   // obsidian://title-generator-paste-gist protocol handler (global hotkey path)
   private async pasteAndShareToGist(): Promise<void> {
     if (this.pasteGistInFlight) {
-      new Notice('Paste & Share to Gist is already running.');
+      showProblem('Paste & Share to Gist is already running.');
       return;
     }
     this.pasteGistInFlight = true;
@@ -326,7 +326,7 @@ export default class TitleGeneratorPlugin extends Plugin {
 
       const clipboardText = await navigator.clipboard.readText();
       if (!clipboardText.trim()) {
-        new Notice('Clipboard is empty.');
+        showProblem('Clipboard is empty.');
         return;
       }
       // Check if current tab is empty (no MarkdownView = "No file is open")
@@ -355,7 +355,7 @@ export default class TitleGeneratorPlugin extends Plugin {
         attempts++;
       }
       if (!activeFile) {
-        new Notice('Failed to create new note.');
+        showProblem('Failed to create new note.');
         return;
       }
       // Replace content with clipboard
@@ -368,7 +368,7 @@ export default class TitleGeneratorPlugin extends Plugin {
         forceGist: true,
       });
     } catch (error) {
-      new Notice(`Failed to paste and share: ${(error as Error).message}`);
+      showProblem(`Failed to paste and share: ${(error as Error).message}`);
     }
   }
 
@@ -572,9 +572,8 @@ export default class TitleGeneratorPlugin extends Plugin {
           // bodies skip reformat (the response would be truncated mid-stream)
           // and the file is saved with raw content instead.
           if (bodyWithoutFrontmatter.length > this.settings.maxContentLength) {
-            new Notice(
-              `Body too long for AI GFM reformat (${bodyWithoutFrontmatter.length} > ${this.settings.maxContentLength} chars). Skipping reformat — file saved with raw content.`,
-              8000
+            showProblem(
+              `Body too long for AI GFM reformat (${bodyWithoutFrontmatter.length} > ${this.settings.maxContentLength} chars). Skipping reformat — file saved with raw content.`
             );
           } else {
             statusBarItem.setText('Reformatting body for Gist...');
@@ -615,18 +614,16 @@ export default class TitleGeneratorPlugin extends Plugin {
               // and no half-reformatted note reaches the Gist; the paste still
               // renames and shares. Aborting here was a dead end — the notice
               // said "retry" and retry reproduced the same result.
-              new Notice(
-                `AI reformat was discarded (${gfmValidation.reason}). Sharing the original body instead — nothing was lost.`,
-                10000
+              showProblem(
+                `AI reformat was discarded (${gfmValidation.reason}). Sharing the original body instead — nothing was lost.`
               );
               this.logger.warn(
                 `GFM reformat discarded: ${gfmValidation.reason}`
               );
             } else {
               if (gfmValidation.warning) {
-                new Notice(
-                  `GFM reformat warning: ${gfmValidation.warning}`,
-                  5000
+                showProblem(
+                  `GFM reformat warning: ${gfmValidation.warning}`
                 );
               }
 
@@ -647,9 +644,8 @@ export default class TitleGeneratorPlugin extends Plugin {
                 ? aiPipeline.content
                 : aiPipeline.fallbackContent;
               if (aiPipeline.unresolved > 0) {
-                new Notice(
-                  `AI could not repair ${aiPipeline.unresolved} layout/diagram block(s); they were kept as pasted text. Check the note before sharing.`,
-                  8000
+                showProblem(
+                  `AI could not repair ${aiPipeline.unresolved} layout/diagram block(s); they were kept as pasted text. Check the note before sharing.`
                 );
               }
               this.logger.info(
@@ -749,7 +745,7 @@ export default class TitleGeneratorPlugin extends Plugin {
               gistUrlForNotice = gistResult.gistUrl;
             } else {
               // ROLLBACK: Rename file back to original and restore original content
-              new Notice(
+              showProblem(
                 `Gist publish failed after 3 attempts. Rolling back file rename.`
               );
               await this.app.fileManager.renameFile(
@@ -778,7 +774,7 @@ export default class TitleGeneratorPlugin extends Plugin {
             const snapName = snapPathForNotice.split('/').pop() ?? snapPathForNotice;
             noticeSuffix += ` Recovery snapshot: ${snapName}`;
           }
-          new Notice(`${noticeParts.join(' • ')}${noticeSuffix}`, 5000);
+          showNotice(`${noticeParts.join(' • ')}${noticeSuffix}`);
           this.logger.info(`File renamed: ${file.path} → ${candidatePath}`);
           return {
             success: true,
@@ -796,7 +792,7 @@ export default class TitleGeneratorPlugin extends Plugin {
             }
           }
 
-          new Notice(`Generated title is the same as the current one.`);
+          showNotice(`Generated title is the same as the current one.`);
           this.logger.debug(
             `No rename needed for ${file.path}: title unchanged`
           );
@@ -913,7 +909,7 @@ export default class TitleGeneratorPlugin extends Plugin {
       const gistUrl = this.getGistUrlFromFrontmatter(content);
 
       if (!gistUrl) {
-        new Notice(
+        showProblem(
           'No Gist link found in this file. Generate a title first to create a Gist.'
         );
         return;
@@ -924,13 +920,13 @@ export default class TitleGeneratorPlugin extends Plugin {
 
       const clipboardText = `${title} | ${gistUrl}`;
       await navigator.clipboard.writeText(clipboardText);
-      new Notice(`Copied: ${title} | ${gistUrl}`);
+      showNotice(`Copied: ${title} | ${gistUrl}`);
     } catch (error) {
       this.errorHandler.handleError(error as Error, {
         context: 'copy-title-gist-link',
         file: file.path,
       });
-      new Notice('Failed to copy title and Gist link.');
+      showProblem('Failed to copy title and Gist link.');
     }
   }
 
@@ -948,7 +944,7 @@ export default class TitleGeneratorPlugin extends Plugin {
       const gistFilename = this.getGistFilenameFromFrontmatter(content);
 
       if (!gistId) {
-        new Notice('No Gist found. Use "Rename & Share to Gist" first.');
+        showProblem('No Gist found. Use "Rename & Share to Gist" first.');
         statusBarItem.remove();
         return;
       }
@@ -987,15 +983,15 @@ export default class TitleGeneratorPlugin extends Plugin {
           await this.app.vault.modify(file, updatedContent);
         }
 
-        new Notice(`Gist updated: ${gistResult.gistUrl}`, 5000);
+        showNotice(`Gist updated: ${gistResult.gistUrl}`);
       } else {
-        new Notice(`Gist update failed: ${gistResult.error ?? 'Unknown error'}`, 7000);
+        showProblem(`Gist update failed: ${gistResult.error ?? 'Unknown error'}`);
       }
       statusBarItem.remove();
     } catch (error) {
       statusBarItem.remove();
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      new Notice(`Gist update failed: ${errorMessage}`, 7000);
+      showProblem(`Gist update failed: ${errorMessage}`);
       console.error('[Title Generator] Gist update error:', error);
     }
   }
@@ -1460,11 +1456,11 @@ class ApiKeyPromptModal extends Modal {
             this.plugin.settings.zaiApiKey
           );
           if (!hasAiKey) {
-            new Notice('Please enter at least one AI API key');
+            showProblem('Please enter at least one AI API key');
             return;
           }
           if (this.needsGist && !this.plugin.settings.githubPat) {
-            new Notice('Please enter a GitHub Personal Access Token');
+            showProblem('Please enter a GitHub Personal Access Token');
             return;
           }
           this.close();
