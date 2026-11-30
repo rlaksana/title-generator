@@ -57,6 +57,12 @@ const BOX_CHARS = /[─│┌┐└┘├┤┬┴┼╔╗╚╝║═╬┏┓
 const ARROW_CHARS = /[→←↑↓⟶⇄⇉]/g;
 const EDGE_ISH = /-->|---|-\.->|==>|--x|--o|<-->|:::/;
 
+/** A truncated answer leaves an odd fence count behind: the rest of the note
+ *  would render inside that fence. */
+function hasBalancedFences(text: string): boolean {
+  return text.split('\n').filter((l) => FENCE_OPEN.test(l)).length % 2 === 0;
+}
+
 interface MermaidRepair {
   lines: string[];
   kind: 'flow' | 'other';
@@ -544,6 +550,7 @@ export function acceptRepairedLayout(
   const text = candidate.replace(/\r\n/g, '\n').trim();
   if (!text || /^NONE\.?$/i.test(text)) return null;
   if (text.includes('<<GFM_BODY')) return null;
+  if (!hasBalancedFences(text) || text.includes('<!--forge-')) return null;
   if (text === source.trim()) return null;
   if (text.length < Math.max(20, Math.floor(source.length * 0.2))) return null;
   if (text.length > source.length * 8 + 500) return null;

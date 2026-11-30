@@ -493,5 +493,14 @@ const repair = (s) => repairGfmLayout(s).content;
   check('repair is idempotent', once === twice, `${once}\n---\n${twice}`);
 }
 
+// 24. Structurally unsafe AI answers are rejected.
+{
+  const source = ['A', 'B', 'C', 'D', 'E', 'F'].join('\n\n');
+  const odd = '| a | b |\n| --- | --- |\n```\nsisa terpotong';
+  check('rejects unbalanced fences', acceptRepairedLayout(odd, source) === null);
+  const echo = '| a | b |\n<!--forge-diagram-0-->';
+  check('rejects placeholder echo', acceptRepairedLayout(echo, source) === null);
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);
