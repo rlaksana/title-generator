@@ -17,9 +17,33 @@ export const NOTICE_TIMEOUT_MS = {
   PROBLEM: 0,
 } as const;
 
+/** Notices still on screen, so Clear all can dismiss the whole stack. */
+const active = new Set<Notice>();
+
+function track(notice: Notice): void {
+  // A dismissed notice leaves the DOM; drop those instead of growing forever.
+  for (const n of active) {
+    if (!n.messageEl.isConnected) active.delete(n);
+  }
+  active.add(notice);
+}
+
+/** Dismiss every Forge notice currently on screen. */
+export function clearAllNotices(): void {
+  for (const notice of active) {
+    try {
+      notice.hide();
+    } catch (error) {
+      console.warn('[forge] could not hide a notice', error);
+    }
+  }
+  active.clear();
+}
+
 /** Progress / success notice: long-lived, auto-closes. */
 export function showNotice(message: string): Notice {
   const notice = new Notice(message, NOTICE_TIMEOUT_MS.INFO);
+  track(notice);
   attachActions(notice, message, false);
   return notice;
 }
@@ -30,13 +54,14 @@ export function showNotice(message: string): Notice {
  */
 export function showProblem(message: string, copyText?: string): Notice {
   const notice = new Notice(message, NOTICE_TIMEOUT_MS.PROBLEM);
+  track(notice);
   attachActions(notice, copyText ?? message, true);
   return notice;
 }
 
 function attachActions(notice: Notice, copyText: string, sticky: boolean): void {
   try {
-    const row = notice.noticeEl.createEl('div');
+    const row = notice.messageEl.createEl('div');
     const copy = row.createEl('button', { text: 'Copy' });
     copy.onclick = async () => {
       await navigator.clipboard.writeText(copyText);
@@ -45,6 +70,10 @@ function attachActions(notice: Notice, copyText: string, sticky: boolean): void 
     if (sticky) {
       const close = row.createEl('button', { text: 'Close' });
       close.onclick = () => notice.hide();
+      // Problem notices never auto-close, so they are the ones that pile up;
+      // one click clears the whole stack instead of closing them one by one.
+      const clearAll = row.createEl('button', { text: 'Clear all' });
+      clearAll.onclick = () => clearAllNotices();
     }
   } catch (error) {
     // A DOM failure must never take the report down with it.
