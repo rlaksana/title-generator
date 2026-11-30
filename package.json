@@ -1,6 +1,6 @@
 {
   "name": "forge",
-  "version": "3.0.137",
+  "version": "3.0.138",
   "description": "Generate titles using multiple AI providers with smart filename handling",
   "main": "dist/main.js",
   "engines": {
