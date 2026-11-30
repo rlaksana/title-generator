@@ -56,8 +56,10 @@ const OTHER_MERMAID_HEADER =
 const BOX_CHARS = /[─│┌┐└┘├┤┬┴┼╔╗╚╝║═╬┏┓┗┛┣┫┳┻╋]/;
 const ARROW_CHARS = /[→←↑↓⟶⇄⇉]/g;
 const EDGE_ISH = /-->|---|-\.->|==>|--x|--o|<-->|:::/;
-/** AI answers are published to a public Gist: never accept active markup. */
-const UNSAFE_HTML = /<\s*(script|iframe|object|embed)\b|on[a-z]+\s*=|javascript:/i;
+/** AI answers are published to a public Gist: never accept active markup.
+ *  `on*=` only counts inside a tag, so `condition=ok` / `oncall=yes` in a
+ *  config-style table are not mistaken for event handlers. */
+const UNSAFE_HTML = /<\s*(script|iframe|object|embed)\b|<[^>]*[\s/]on[a-z]+\s*=|javascript:/i;
 
 /** A truncated answer leaves an odd fence count behind: the rest of the note
  *  would render inside that fence. */

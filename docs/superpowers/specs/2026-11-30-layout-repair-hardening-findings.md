@@ -27,9 +27,11 @@ Severity = impact on a published Gist, not effort.
 - **D1 (default: keep publishing).** An unresolved block keeps the original
   text and the paste still publishes, with an HTML-comment marker and a
   Notice. Aborting the whole paste for one diagram is worse for the user.
-- **D2 (invisible markers).** Rebuilt/degraded blocks carry HTML comments
-  (`<!--forge:ai-rebuilt-->`, `<!--forge:degraded-->`): visible in the Gist
-  source, invisible in the rendered page.
+- **D2 (invisible markers).** A rebuilt block carries `<!--forge:ai-rebuilt-->`
+  and a degraded mermaid fallback carries `<!--forge:degraded-->`: visible in
+  the Gist source, invisible in the rendered page. A layout candidate the AI
+  does not rebuild keeps its original text byte-identical — no marker, because
+  a false-positive candidate must not leave a trace in untouched prose.
 - **D3 (cap).** At most 3 AI repair calls per paste (`MAX_AI_REPAIRS`), 20 s
   timeout each (`REPAIR_TIMEOUT_MS`).
 

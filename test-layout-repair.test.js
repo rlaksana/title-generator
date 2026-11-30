@@ -555,5 +555,24 @@ const repair = (s) => repairGfmLayout(s).content;
   check('four mixed labels not detected', repairGfmLayout(mixed).degraded === 0);
 }
 
+// 30. Inline-handler detection only fires inside an HTML tag.
+{
+  const source = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'].join('\n\n');
+  const table = [
+    '| Label | Nilai |',
+    '| --- | --- |',
+    '| Alpha | condition=ok |',
+    '| Beta | Connection=active |',
+    '| Gamma | oncall=yes |',
+    '| Delta | Epsilon |',
+    '| Zeta | x |',
+  ].join('\n');
+  check('accepts benign key=value', acceptRepairedLayout(table, source) !== null);
+  check(
+    'rejects slash-separated handler',
+    acceptRepairedLayout('| a |\n| --- |\n<svg/onload=alert(1)>', source) === null
+  );
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);
