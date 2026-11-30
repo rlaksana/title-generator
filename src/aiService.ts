@@ -31,7 +31,11 @@ import type {
   AnthropicResponse,
   GoogleResponse,
 } from './types';
-import { buildEffortPayload, resolveThinkingType } from './effortService';
+import {
+  buildEffortPayload,
+  resolveThinkingType,
+  getCachedCapabilities,
+} from './effortService';
 
 /**
  * Normalize a custom Anthropic base URL: trim whitespace, strip trailing slashes.
@@ -411,11 +415,19 @@ class OpenRouterStrategy implements AIProviderStrategy {
 
     if (effortPayload.reasoning) {
       body.reasoning = effortPayload.reasoning;
-    } else {
-      // Explicit, because models that reason by default (e.g. deepseek-v4.1
-      // flash) otherwise spend the whole max_tokens budget on reasoning and
-      // return empty content.
-      body.reasoning = { enabled: settings.openRouterReasoningEnabled };
+    } else if (settings.openRouterReasoningEnabled) {
+      body.reasoning = { enabled: true };
+    } else if (
+      // Explicit disable, but only when the models API said reasoning is
+      // optional: reasoning-by-default models otherwise spend the whole
+      // max_tokens budget on reasoning, while a mandatory-reasoning endpoint
+      // answers 400 "cannot be disabled". Unknown capability = send nothing.
+      getCachedCapabilities(
+        settings.openRouterModel,
+        settings.cachedModels.openrouter
+      )?.effort?.includes('none')
+    ) {
+      body.reasoning = { enabled: false };
     }
 
     return {
