@@ -443,19 +443,26 @@ export default class TitleGeneratorPlugin extends Plugin {
     }
   }
 
-  private async generateTitleForFile(file: TFile): Promise<void> {
+  private async generateTitleForFile(
+    file: TFile
+  ): Promise<FileOperationResult | undefined> {
     try {
       // Check for required keys
       const ready = await this.checkAndPromptForKeys(false);
-      if (!ready) return;
+      if (!ready) return undefined;
 
       const content = await this.app.vault.cachedRead(file);
-      await this.processSingleFile(file, content);
+      return await this.processSingleFile(file, content);
     } catch (error) {
       this.errorHandler.handleError(error as Error, {
         context: 'generate-title-file',
         file: file.path,
       });
+      return {
+        success: false,
+        originalPath: file.path,
+        error: (error as Error).message,
+      };
     }
   }
 
@@ -487,9 +494,20 @@ export default class TitleGeneratorPlugin extends Plugin {
     for (const file of files) {
       progress.current = file.basename;
       try {
-        await this.generateTitleForFile(file);
-        progress.succeeded++;
-        this.logger.debug(`Successfully generated title for ${file.path}`);
+        // generateTitleForFile swallows its own errors and reports them in the
+        // result, so the counter must read the result — reading only thrown
+        // errors counted every failed file as a success.
+        const result = await this.generateTitleForFile(file);
+        if (result && !result.success) {
+          progress.failed++;
+          errors.push(new Error(result.error || `Failed: ${file.path}`));
+          this.logger.error(`Failed to generate title for ${file.path}`, {
+            error: result.error,
+          });
+        } else {
+          progress.succeeded++;
+          this.logger.debug(`Successfully generated title for ${file.path}`);
+        }
       } catch (error) {
         progress.failed++;
         errors.push(error as Error);
@@ -560,27 +578,15 @@ export default class TitleGeneratorPlugin extends Plugin {
             );
           } else {
             statusBarItem.setText('Reformatting body for Gist...');
+            // Fail-closed by contract: reformatForGfm throws when the AI
+            // returns nothing usable (empty reply, no body markers), so the
+            // catch below reports the reason and the file is neither renamed
+            // nor published. It never silently falls back to the raw content.
             const reformatted = await this.aiService.reformatForGfm(
               bodyWithoutFrontmatter,
               this.settings.gfmPrompt,
               sanitizedTitle
             );
-            if (!reformatted) {
-              // Fail-closed: GFM was requested but AI returned empty/errored.
-              // Do NOT rename the file, do NOT publish to Gist, do NOT silently
-              // fall back to the raw content.
-              statusBarItem.setText('');
-              const error = this.errorHandler.createGenerationError(
-                'GFM reformatting failed (AI call returned empty or errored). ' +
-                  'File not renamed and not published. Please retry.'
-              );
-              this.errorHandler.handleError(error);
-              return {
-                success: false,
-                originalPath: file.path,
-                error: error.message,
-              };
-            }
 
             // Reconstruct the full prompt sent to AI for echo detection
             let sentPrompt =

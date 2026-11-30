@@ -36,6 +36,7 @@ import {
   resolveThinkingType,
   getCachedCapabilities,
 } from './effortService';
+import { describeEmptyResponse } from './aiDiagnostics';
 
 /**
  * Normalize a custom Anthropic base URL: trim whitespace, strip trailing slashes.
@@ -525,10 +526,7 @@ export class AIService {
 
   public async generateTitle(noteContent: string): Promise<string> {
     const settings = this.getSettings();
-
-    if (!this.isConfigurationValid(settings)) {
-      return '';
-    }
+    this.assertConfiguration(settings);
 
     const content = noteContent.slice(0, settings.maxContentLength);
     const initialPrompt = settings.customPrompt.replace(
@@ -536,44 +534,39 @@ export class AIService {
       settings.maxTitleLength.toString()
     );
 
-    try {
-      const maxAttempts = 3;
-      let title = '';
+    const maxAttempts = 3;
+    let title = '';
 
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        let currentPrompt: string;
-        let currentContent: string;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let currentPrompt: string;
+      let currentContent: string;
 
-        if (attempt === 1) {
-          currentPrompt = initialPrompt;
-          currentContent = content;
-        } else {
-          new Notice(`Title still too long. Refining... (Attempt ${attempt})`);
-          currentPrompt = settings.refinePrompt
-            .replace('{max_length}', settings.maxTitleLength.toString())
-            .replace('{title}', title);
-          currentContent = '';
-        }
-
-        const rawTitle = await this.callAI(currentPrompt, currentContent);
-        title = this.cleanAIResponse(rawTitle);
-
-        if (title.length > 0 && title.length <= settings.maxTitleLength) {
-          break;
-        }
+      if (attempt === 1) {
+        currentPrompt = initialPrompt;
+        currentContent = content;
+      } else {
+        new Notice(`Title still too long. Refining... (Attempt ${attempt})`);
+        currentPrompt = settings.refinePrompt
+          .replace('{max_length}', settings.maxTitleLength.toString())
+          .replace('{title}', title);
+        currentContent = '';
       }
 
-      let processedTitle = title;
-      if (settings.lowerCaseTitles)
-        processedTitle = processedTitle.toLowerCase();
-      if (settings.removeForbiddenChars)
-        processedTitle = sanitizeFilename(processedTitle);
+      const rawTitle = await this.callAI(currentPrompt, currentContent);
+      title = this.cleanAIResponse(rawTitle);
 
-      return truncateTitle(processedTitle, settings.maxTitleLength);
-    } catch (error) {
-      this.handleError(error, settings);
-      return '';
+      if (title.length > 0 && title.length <= settings.maxTitleLength) {
+        break;
+      }
     }
+
+    let processedTitle = title;
+    if (settings.lowerCaseTitles) processedTitle = processedTitle.toLowerCase();
+    if (settings.removeForbiddenChars) {
+      processedTitle = sanitizeFilename(processedTitle);
+    }
+
+    return truncateTitle(processedTitle, settings.maxTitleLength);
   }
 
   async makeAICall(prompt: string, content: string = ''): Promise<string> {
@@ -600,46 +593,40 @@ export class AIService {
     title?: string
   ): Promise<string> {
     const settings = this.getSettings();
+    this.assertConfiguration(settings);
 
-    if (!this.isConfigurationValid(settings)) {
-      return '';
-    }
+    const uuid = generateUuid();
+    const startMarker = `<<GFM_BODY_START_${uuid}>>`;
+    const endMarker = `<<GFM_BODY_END_${uuid}>>`;
 
-    try {
-      const uuid = generateUuid();
-      const startMarker = `<<GFM_BODY_START_${uuid}>>`;
-      const endMarker = `<<GFM_BODY_END_${uuid}>>`;
-
-      let prompt = `${gfmPrompt}\n\n${noteContent}`.trim();
-      if (title) {
-        prompt +=
-          '\n\nIMPORTANT: Before reformatting, check if the beginning of the content duplicates the title "' +
-          title +
-          '". If yes, remove the duplicate lines from the start of the content first, then reformat.';
-      }
-      // Sentinel instruction: tells the model to wrap output in deterministic
-      // boundary markers. Caller extracts between them.
+    let prompt = `${gfmPrompt}\n\n${noteContent}`.trim();
+    if (title) {
       prompt +=
-        `\n\nCRITICAL: Wrap your entire output between these exact two markers ` +
-        `and nothing else:\n${startMarker}\n${endMarker}\n` +
-        `Do NOT repeat the instructions. Do NOT add explanations before or after.`;
-
-      const rawResponse = await this.callAI(prompt, '');
-      if (!rawResponse) return '';
-
-      // Extract body between sentinels. Fail-closed if either marker missing.
-      const startIdx = rawResponse.indexOf(startMarker);
-      const endIdx = rawResponse.indexOf(endMarker);
-      if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
-        return '';
-      }
-      return rawResponse
-        .substring(startIdx + startMarker.length, endIdx)
-        .trim();
-    } catch (error) {
-      this.handleError(error, settings);
-      return '';
+        '\n\nIMPORTANT: Before reformatting, check if the beginning of the content duplicates the title "' +
+        title +
+        '". If yes, remove the duplicate lines from the start of the content first, then reformat.';
     }
+    // Sentinel instruction: tells the model to wrap output in deterministic
+    // boundary markers. Caller extracts between them.
+    prompt +=
+      `\n\nCRITICAL: Wrap your entire output between these exact two markers ` +
+      `and nothing else:\n${startMarker}\n${endMarker}\n` +
+      `Do NOT repeat the instructions. Do NOT add explanations before or after.`;
+
+    const rawResponse = await this.callAI(prompt, '');
+
+    // Extract body between sentinels. Fail-closed and loud: a reply without
+    // both markers is truncated, refused, or wrapped differently, so there is
+    // no body to trust. Throwing (instead of returning '') is what lets the
+    // caller tell the user why nothing was written.
+    const startIdx = rawResponse.indexOf(startMarker);
+    const endIdx = rawResponse.indexOf(endMarker);
+    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+      throw new Error(
+        'AI response did not contain the expected body markers — the reply was truncated, refused, or wrapped differently. Nothing was written.'
+      );
+    }
+    return rawResponse.substring(startIdx + startMarker.length, endIdx).trim();
   }
 
   private async callAI(prompt: string, content: string): Promise<string> {
@@ -654,13 +641,22 @@ export class AIService {
     const response = await requestUrl(config);
 
     if (response.status !== 200) {
-      throw new Error(`API error (${response.status}): ${response.text}`);
+      throw new Error(
+        `API error (${response.status}): ${String(response.text).slice(0, 300)}`
+      );
     }
 
-    return strategy.parseResponse(response.json);
+    const text = strategy.parseResponse(response.json);
+    // A 200 with no content is a failure, not an answer. Name the cause (the
+    // provider's finish reason and reasoning-token burn) so the caller can
+    // report it instead of a bare "empty result".
+    if (!text || !text.trim()) {
+      throw new Error(describeEmptyResponse(settings.aiProvider, response.json));
+    }
+    return text;
   }
 
-  private isConfigurationValid(settings: TitleGeneratorSettings): boolean {
+  private assertConfiguration(settings: TitleGeneratorSettings): void {
     const provider = settings.aiProvider;
     const keys = {
       openai: {
@@ -707,49 +703,27 @@ export class AIService {
 
     const config = (keys as any)[provider];
     if (!config) {
-      new Notice('Invalid AI provider selected.');
-      return false;
+      throw new Error(`Unsupported AI provider: ${provider}`);
     }
 
     if (!config.key.trim() && provider !== 'litellm') {
-      new Notice(`${config.name} API key is not set.`, 8000);
-      return false;
+      throw new Error(
+        `${config.name} API key is not set. Add it in Settings → Forge → Provider.`
+      );
     }
 
     if (!config.model) {
-      new Notice(`${config.name} model is not selected.`, 8000);
-      return false;
+      throw new Error(
+        `${config.name} model is not selected. Pick one in Settings → Forge → Provider.`
+      );
     }
 
-    if (provider === 'litellm') {
-      if (!settings.litellmBaseUrl.trim()) {
-        new Notice('LiteLLM Base URL is not set.', 8000);
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private handleError(error: any, settings: TitleGeneratorSettings) {
-    console.error('Title Generation Error:', error);
-    const message = error.message || '';
-
-    if (message.includes('API key is not set')) {
-      new Notice(
-        `Please set your ${settings.aiProvider.toUpperCase()} API key in settings.`,
-        8000
-      );
-    } else if (message.includes('API error')) {
-      new Notice(
-        `AI service error: ${message}. Check key and connection.`,
-        6000
-      );
-    } else {
-      new Notice(`Title generation failed: ${message}`, 5000);
+    if (provider === 'litellm' && !settings.litellmBaseUrl.trim()) {
+      throw new Error('LiteLLM Base URL is not set. Add it in Settings → Forge.');
     }
   }
 
+  
   private cleanAIResponse(response: string): string {
     if (!response) return '';
     let text = response.trim();

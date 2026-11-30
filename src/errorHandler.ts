@@ -228,7 +228,44 @@ export class ErrorHandler {
    */
   private showUserNotification(error: TitleGeneratorError): void {
     const duration = this.getNotificationDuration(error);
-    new Notice(error.userMessage, duration);
+    // The concrete reason comes first: the canned userMessage alone is what
+    // made failures unreadable ("Title generation failed. Please try again.").
+    const text =
+      error.message && error.message !== error.userMessage
+        ? `${error.message}\n${error.userMessage}`
+        : error.userMessage;
+    const notice = new Notice(text, duration);
+    // Diagnostics the Notice cannot show sit behind one click, so the user has
+    // somewhere to look without opening DevTools.
+    try {
+      const button = notice.noticeEl.createEl('button', {
+        text: 'Copy details',
+      });
+      button.onclick = () => {
+        navigator.clipboard.writeText(this.formatDetails(error));
+        notice.hide();
+      };
+    } catch (domError) {
+      this.logger.warn('Could not attach the copy-details button', {
+        error: String(domError),
+      });
+    }
+  }
+
+  /**
+   * Plain-text block copied from the error notice: everything needed to
+   * diagnose a failure without reproducing it.
+   */
+  private formatDetails(error: TitleGeneratorError): string {
+    const lines = [
+      `[${error.code}] ${error.message}`,
+      `user message: ${error.userMessage}`,
+      `provider: ${error.provider ?? 'n/a'}`,
+      `status: ${error.statusCode ?? 'n/a'}`,
+      `context: ${error.context ? JSON.stringify(error.context) : 'n/a'}`,
+      `time: ${new Date().toISOString()}`,
+    ];
+    return lines.join('\n');
   }
 
   /**
@@ -311,10 +348,12 @@ export class ErrorHandler {
     message: string,
     provider?: AIProvider
   ): TitleGeneratorError {
+    // userMessage mirrors the specific message: the caller always passes the
+    // stage and the reason, so a generic "try again" would only hide it.
     return new TitleGeneratorError(
       message,
       'GENERATION_ERROR',
-      ERROR_MESSAGES.GENERATION_FAILED,
+      message,
       provider,
       undefined,
       { type: ErrorType.GENERATION }
