@@ -19,8 +19,19 @@ import {
   initializeValidationService,
   getValidationService,
 } from './validation';
-import { PLUGIN_NAME, UI_CONFIG } from './constants';
+import {
+  PLUGIN_NAME,
+  UI_CONFIG,
+  GFM_REPAIR_PROMPT,
+  GFM_LAYOUT_PROMPT,
+} from './constants';
 import { GfmService } from './gfmService';
+import {
+  repairGfmLayout,
+  acceptRepairedDiagram,
+  acceptRepairedLayout,
+  resolveDegradedBlocks,
+} from './layoutRepair';
 import { GistService } from './gistService';
 import type {
   TitleGeneratorSettings,
@@ -403,6 +414,9 @@ export default class TitleGeneratorPlugin extends Plugin {
     (loadedData as any).effort = effort;
 
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loadedData);
+    // gfmPrompt has no UI editor, so a stored copy is always a stale default.
+    // Force the shipped prompt so prompt fixes reach existing installs.
+    this.settings.gfmPrompt = DEFAULT_SETTINGS.gfmPrompt;
   }
 
   async saveSettings() {
@@ -611,14 +625,61 @@ export default class TitleGeneratorPlugin extends Plugin {
               );
             }
 
-            const transformedBody = this.gfmService.postTransform(
-              reformatted,
-              this.settings.cleanQAPrefix,
-              sentPrompt
+            // Deterministic layout repair: broken mermaid blocks would render
+            // as an "Unable to render" error box on the Gist; unfenced ASCII
+            // layout would collapse into one paragraph.
+            let repairedLayout = repairGfmLayout(
+              this.gfmService.postTransform(
+                reformatted,
+                this.settings.cleanQAPrefix,
+                sentPrompt
+              ),
+              { placeholders: true }
+            );
+            // AI second opinion, only for blocks the deterministic validator
+            // could not prove valid. Its answer goes back through the same
+            // validator, so a bad repair cannot reach the Gist either.
+            let aiRepaired = 0;
+            if (repairedLayout.degradedBlocks.length > 0) {
+              statusBarItem.setText('Repairing layout with AI...');
+              const resolved = new Map<string, string>();
+              for (const block of repairedLayout.degradedBlocks) {
+                const candidate = await this.aiService.reformatForGfm(
+                  block.source,
+                  block.kind === 'diagram'
+                    ? GFM_REPAIR_PROMPT
+                    : GFM_LAYOUT_PROMPT
+                );
+                const fixed = !candidate
+                  ? null
+                  : block.kind === 'diagram'
+                    ? acceptRepairedDiagram(candidate)
+                    : acceptRepairedLayout(candidate, block.source);
+                if (fixed) {
+                  resolved.set(block.token, fixed);
+                  aiRepaired++;
+                } else {
+                  resolved.set(block.token, block.fallback);
+                }
+              }
+              repairedLayout = {
+                ...repairedLayout,
+                content: resolveDegradedBlocks(repairedLayout, resolved),
+              };
+            }
+            const unresolvedDiagrams = repairedLayout.degraded - aiRepaired;
+            if (unresolvedDiagrams > 0) {
+              new Notice(
+                `AI could not repair ${unresolvedDiagrams} layout/diagram block(s); they were kept as pasted text. Check the note before sharing.`,
+                8000
+              );
+            }
+            this.logger.debug(
+              `Layout repair: ${repairedLayout.repaired} mermaid repaired, ${aiRepaired} AI-repaired, ${unresolvedDiagrams} degraded, ${repairedLayout.fenced} ASCII block(s) fenced`
             );
             finalContent = frontmatter
-              ? `---\n${frontmatter}\n---\n${transformedBody}`
-              : transformedBody;
+              ? `---\n${frontmatter}\n---\n${repairedLayout.content}`
+              : repairedLayout.content;
           }
         }
 

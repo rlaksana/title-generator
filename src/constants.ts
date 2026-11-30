@@ -45,6 +45,27 @@ export const TITLE_CONFIG = {
   FALLBACK_TITLE: 'Untitled',
 } as const;
 
+/** Internal prompt for the AI diagram-repair pass (not user-editable).
+ *  Fired only when deterministic repair cannot prove a mermaid block valid. */
+export const GFM_REPAIR_PROMPT =
+  'You repair ONE Mermaid diagram for a GitHub Gist. The input is a diagram block that rendered as "Unable to render" or could not be validated.\n' +
+  'Return exactly ONE fenced ```mermaid block and nothing else.\n' +
+  '- Keep every node, edge and label from the input; keep its diagram type unless the input has none\n' +
+  '- Use short alphanumeric node ids and quote every label: A["Label"]\n' +
+  '- Process/architecture: `flowchart TD` or `flowchart LR`. Arrows: -->, ---, -.->, ==>. Edge label: A -->|"text"| B\n' +
+  '- No HTML except <br/> inside quoted labels. No click, no %%{init}%%, no style/class directives\n' +
+  '- Max 20 nodes. If the input is not a diagram, return only NONE';
+
+/** Internal prompt for rebuilding a layout whose structure was lost in a copy
+ *  (cards/widget/diagram flattened into short paragraphs). */
+export const GFM_LAYOUT_PROMPT =
+  'You rebuild a layout that lost its structure when copied from a chat or UI. The input is a run of short label lines that used to be cards, a diagram, or a widget.\n' +
+  'Return GFM markdown that keeps every label and value from the input:\n' +
+  '- A diagram or architecture -> one fenced ```mermaid flowchart (short ids, quoted labels, max 15 nodes)\n' +
+  '- A set of labeled values or a widget -> a GFM table with a header row and a separator row\n' +
+  '- A hierarchy or plain list -> a nested bullet list\n' +
+  'Do not invent, merge, reorder or drop labels. Do not add explanations. If the input is ordinary prose and not a layout, return only NONE';
+
 // UI Configuration
 export const UI_CONFIG = {
   // Notifications
