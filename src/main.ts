@@ -610,53 +610,55 @@ export default class TitleGeneratorPlugin extends Plugin {
               reformatted
             );
             if (!gfmValidation.valid) {
-              statusBarItem.setText('');
-              const error = this.errorHandler.createGenerationError(
-                `GFM reformat output failed validation: ${gfmValidation.reason}. ` +
-                  'File not renamed and not published. Please retry.'
-              );
-              this.errorHandler.handleError(error);
-              return {
-                success: false,
-                originalPath: file.path,
-                error: error.message,
-              };
-            }
-            if (gfmValidation.warning) {
+              // Suspicious output (truncated or over-compressed): publish the
+              // ORIGINAL body instead of blocking the command. Nothing is lost
+              // and no half-reformatted note reaches the Gist; the paste still
+              // renames and shares. Aborting here was a dead end — the notice
+              // said "retry" and retry reproduced the same result.
               new Notice(
-                `GFM reformat warning: ${gfmValidation.warning}`,
-                5000
+                `AI reformat was discarded (${gfmValidation.reason}). Sharing the original body instead — nothing was lost.`,
+                10000
               );
-            }
+              this.logger.warn(
+                `GFM reformat discarded: ${gfmValidation.reason}`
+              );
+            } else {
+              if (gfmValidation.warning) {
+                new Notice(
+                  `GFM reformat warning: ${gfmValidation.warning}`,
+                  5000
+                );
+              }
 
-            // Deterministic layout repair, then a gated AI pass for the blocks
-            // it could not prove valid (capped, timed out, re-validated).
-            // Broken mermaid would render as an "Unable to render" error box
-            // on the Gist; unfenced ASCII would collapse into one paragraph.
-            statusBarItem.setText('Repairing layout with AI...');
-            const aiPipeline = await repairLayoutWithAI(
-              this.gfmService.postTransform(
-                reformatted,
-                this.settings.cleanQAPrefix,
-                sentPrompt
-              ),
-              (prompt, source) => this.aiService.reformatForGfm(source, prompt)
-            );
-            const repairedLayout = aiPipeline.sound
-              ? aiPipeline.content
-              : aiPipeline.fallbackContent;
-            if (aiPipeline.unresolved > 0) {
-              new Notice(
-                `AI could not repair ${aiPipeline.unresolved} layout/diagram block(s); they were kept as pasted text. Check the note before sharing.`,
-                8000
+              // Deterministic layout repair, then a gated AI pass for the blocks
+              // it could not prove valid (capped, timed out, re-validated).
+              // Broken mermaid would render as an "Unable to render" error box
+              // on the Gist; unfenced ASCII would collapse into one paragraph.
+              statusBarItem.setText('Repairing layout with AI...');
+              const aiPipeline = await repairLayoutWithAI(
+                this.gfmService.postTransform(
+                  reformatted,
+                  this.settings.cleanQAPrefix,
+                  sentPrompt
+                ),
+                (prompt, source) => this.aiService.reformatForGfm(source, prompt)
               );
+              const repairedLayout = aiPipeline.sound
+                ? aiPipeline.content
+                : aiPipeline.fallbackContent;
+              if (aiPipeline.unresolved > 0) {
+                new Notice(
+                  `AI could not repair ${aiPipeline.unresolved} layout/diagram block(s); they were kept as pasted text. Check the note before sharing.`,
+                  8000
+                );
+              }
+              this.logger.info(
+                `Layout repair: ${aiPipeline.deterministicRepaired} mermaid repaired, ${aiPipeline.aiRepaired} AI-repaired, ${aiPipeline.unresolved} degraded, ${aiPipeline.fenced} ASCII block(s) fenced`
+              );
+              finalContent = frontmatter
+                ? `---\n${frontmatter}\n---\n${repairedLayout}`
+                : repairedLayout;
             }
-            this.logger.info(
-              `Layout repair: ${aiPipeline.deterministicRepaired} mermaid repaired, ${aiPipeline.aiRepaired} AI-repaired, ${aiPipeline.unresolved} degraded, ${aiPipeline.fenced} ASCII block(s) fenced`
-            );
-            finalContent = frontmatter
-              ? `---\n${frontmatter}\n---\n${repairedLayout}`
-              : repairedLayout;
           }
         }
 
