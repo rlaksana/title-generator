@@ -43,6 +43,7 @@ const {
   acceptRepairedDiagram,
   acceptRepairedLayout,
   resolveDegradedBlocks,
+  isStructurallySound,
 } = sandboxModule.exports;
 
 let pass = 0;
@@ -536,6 +537,14 @@ const repair = (s) => repairGfmLayout(s).content;
   check('all labels accepted', acceptRepairedLayout(table(10), source) === table(10));
   check('one label missing allowed', acceptRepairedLayout(table(9), source) === table(9));
   check('two labels dropped rejected', acceptRepairedLayout(table(8), source) === null);
+}
+
+// 28. Final content structural check.
+{
+  check('sound: balanced fences', isStructurallySound('```js\nx\n```') === true);
+  check('unsound: odd fence', isStructurallySound('```js\nx') === false);
+  check('unsound: leftover token', isStructurallySound('a\n<!--forge-diagram-0-->') === false);
+  check('unsound: dangling list marker', isStructurallySound('- a\n-') === false);
 }
 
 console.log(`\n${pass} pass / ${fail} fail`);

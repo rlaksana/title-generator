@@ -603,6 +603,15 @@ export function acceptRepairedLayout(
   return out.join('\n');
 }
 
+/** Final-content guard: fences balanced, no placeholder left behind, and no
+ *  dangling list marker (what a truncated answer leaves at the end). */
+export function isStructurallySound(content: string): boolean {
+  if (!hasBalancedFences(content)) return false;
+  if (content.includes('<!--forge-diagram-')) return false;
+  const last = content.split('\n').filter((l) => l.trim() !== '').pop() ?? '';
+  return !/^([-*]|\d+\.)\s*$/.test(last.trim());
+}
+
 /** Substitute AI decisions (or fallbacks) for placeholder tokens. */
 export function resolveDegradedBlocks(
   result: LayoutRepairResult,
