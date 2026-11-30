@@ -391,8 +391,8 @@ const repair = (s) => repairGfmLayout(s).content;
 
 // 21. Too few paragraphs, or sentence-shaped ones, are not a layout.
 {
-  const few = ['Satu', 'Dua', 'Tiga', 'Empat', 'Lima'].join('\n\n');
-  check('five labels not enough', repairGfmLayout(few).degraded === 0);
+  const few = ['Satu', 'Dua', 'Tiga'].join('\n\n');
+  check('three labels not enough', repairGfmLayout(few).degraded === 0);
 
   const sentences = [
     'Ini kalimat pertama.',
@@ -545,6 +545,14 @@ const repair = (s) => repairGfmLayout(s).content;
   check('unsound: odd fence', isStructurallySound('```js\nx') === false);
   check('unsound: leftover token', isStructurallySound('a\n<!--forge-diagram-0-->') === false);
   check('unsound: dangling list marker', isStructurallySound('- a\n-') === false);
+}
+
+// 29. Short card runs are detected; mixed runs are not.
+{
+  const cards = ['WAF', 'Tunnel', 'BFF', 'Admin'].join('\n\n');
+  check('four very short labels detected', repairGfmLayout(cards).degraded === 1);
+  const mixed = ['WAF', 'Tunnel', 'BFF', 'Admin Gateway dengan MFA wajib'].join('\n\n');
+  check('four mixed labels not detected', repairGfmLayout(mixed).degraded === 0);
 }
 
 console.log(`\n${pass} pass / ${fail} fail`);

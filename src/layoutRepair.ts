@@ -363,7 +363,10 @@ function matchLayoutRun(
     j++;
   }
 
-  if (paras.length < 6) return null;
+  // A run of four very short labels (≤3 words each) is a card row; a longer
+  // run of label-like paragraphs is only a candidate with more evidence.
+  const allShort = paras.every((p) => p.split(/\s+/).length <= 3);
+  if (paras.length < (allShort ? 4 : 6)) return null;
   const short = paras.filter((p) => p.split(/\s+/).length <= 4).length;
   if (short < 3) return null;
   return { end: lastLine, paras };
