@@ -119,6 +119,23 @@ const collapsed = labels.join('\n\n');
   r = await repairLayoutWithAI('```js\nx', async () => '');
   check('unsound input flagged', r.sound === false);
 
+  // A node with two shapes (`A["x"]("y")`) is rejected by mermaid itself
+  // ("got 'PS'") but passes the bracket/quote invariants; the pipeline must
+  // hand it to the AI repair pass instead of keeping the broken block.
+  const stacked =
+    '```mermaid\nflowchart TB\nP --> K["Publish, Audit, Auto-Purge"]("Apache Kafka<br/>(topics)")\n```';
+  seen = [];
+  r = await repairLayoutWithAI(stacked, async (p, s) => {
+    seen.push([p, s]);
+    return '```mermaid\nflowchart TB\nP --> K["Apache Kafka (topics)"]\n```';
+  });
+  check(
+    'stacked-shape diagram repaired',
+    seen[0][0].startsWith('You repair ONE') &&
+      r.aiRepaired === 1 &&
+      !r.content.includes('("Apache Kafka')
+  );
+
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail === 0 ? 0 : 1);
 })();

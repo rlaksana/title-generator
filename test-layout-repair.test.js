@@ -585,5 +585,35 @@ const repair = (s) => repairGfmLayout(s).content;
   );
 }
 
+// 32. Two shapes on one node (`A["x"]("y")`) is a mermaid parse error
+// ("got 'PS'") that the bracket/quote invariants alone do not catch.
+{
+  const input = [
+    '```mermaid',
+    'flowchart TB',
+    'P --> K["Publish, Audit, Auto-Purge"]("Apache Kafka<br/>(topics)")',
+    '```',
+  ].join('\n');
+  const res = repairGfmLayout(input);
+  check(
+    'stacked shape degrades instead of publishing',
+    res.degraded === 1 && !res.content.includes('```mermaid'),
+    res.content
+  );
+  const chained = '```mermaid\nflowchart TB\nA["x"] --> B["y"] --> C("z")\n```';
+  const kept = repairGfmLayout(chained);
+  check(
+    'one shape per node stays a diagram',
+    kept.degraded === 0 && kept.content.includes('```mermaid'),
+    kept.content
+  );
+  check(
+    'acceptRepairedDiagram rejects stacked shape',
+    acceptRepairedDiagram(
+      '```mermaid\nflowchart TB\nP --> K["x"]("y")\n```'
+    ) === null
+  );
+}
+
 console.log(`\n${pass} pass / ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

@@ -16,6 +16,7 @@ import {
   isStructurallySound,
   acceptRepairedDiagram,
   acceptRepairedLayout,
+  type LayoutRepairResult,
 } from './layoutRepair';
 import { GFM_REPAIR_PROMPT, GFM_LAYOUT_PROMPT } from './constants';
 
@@ -65,47 +66,71 @@ export async function repairLayoutWithAI(
   const timeoutMs = options.timeoutMs ?? REPAIR_TIMEOUT_MS;
   const first = repairGfmLayout(content, { placeholders: true });
 
-  const resolved = new Map<string, string>();
   let aiRepaired = 0;
   let unresolved = 0;
+  let callsUsed = 0;
 
-  for (let index = 0; index < first.degradedBlocks.length; index++) {
-    const block = first.degradedBlocks[index];
-    if (index >= maxRepairs) {
-      // Over the cap: no call, the deterministic fallback stands.
-      unresolved++;
-      continue;
+  const runPass = async (
+    pass: LayoutRepairResult,
+    guardPass: boolean
+  ): Promise<string> => {
+    const resolved = new Map<string, string>();
+    for (const block of pass.degradedBlocks) {
+      // The guard pass re-checks the assembled content. A layout run it sees
+      // again was already settled by the first pass, so its own fallback is
+      // the answer — asking the AI twice would just spend the budget.
+      if (guardPass && block.kind !== 'diagram') {
+        resolved.set(block.token, block.fallback);
+        continue;
+      }
+      if (callsUsed >= maxRepairs) {
+        // Over the cap: no call, the deterministic fallback stands.
+        unresolved++;
+        continue;
+      }
+      callsUsed++;
+
+      let candidate: string;
+      try {
+        candidate = await withTimeout(
+          call(
+            block.kind === 'diagram' ? GFM_REPAIR_PROMPT : GFM_LAYOUT_PROMPT,
+            block.source
+          ),
+          timeoutMs
+        );
+      } catch {
+        // A failed or timed-out call is an expected outcome: keep the fallback.
+        candidate = '';
+      }
+
+      const fixed = !candidate
+        ? null
+        : block.kind === 'diagram'
+          ? acceptRepairedDiagram(candidate)
+          : acceptRepairedLayout(candidate, block.source);
+
+      if (fixed) {
+        resolved.set(block.token, `${fixed}\n<!--forge:ai-rebuilt-->`);
+        aiRepaired++;
+      } else {
+        unresolved++;
+      }
     }
+    return resolveDegradedBlocks(pass, resolved);
+  };
 
-    let candidate: string;
-    try {
-      candidate = await withTimeout(
-        call(
-          block.kind === 'diagram' ? GFM_REPAIR_PROMPT : GFM_LAYOUT_PROMPT,
-          block.source
-        ),
-        timeoutMs
-      );
-    } catch {
-      // A failed or timed-out call is an expected outcome: keep the fallback.
-      candidate = '';
-    }
+  let joined = await runPass(first, false);
 
-    const fixed = !candidate
-      ? null
-      : block.kind === 'diagram'
-        ? acceptRepairedDiagram(candidate)
-        : acceptRepairedLayout(candidate, block.source);
-
-    if (fixed) {
-      resolved.set(block.token, `${fixed}\n<!--forge:ai-rebuilt-->`);
-      aiRepaired++;
-    } else {
-      unresolved++;
-    }
+  // Post-process guard: the content about to be published is validated once
+  // more as a whole. Anything still unprovable here is repaired (AI, within
+  // the same cap) or degraded to its deterministic fallback, so the Gist never
+  // shows an "Unable to render" box.
+  const guard = repairGfmLayout(joined, { placeholders: true });
+  if (guard.degradedBlocks.length > 0) {
+    joined = await runPass(guard, true);
   }
 
-  const joined = resolveDegradedBlocks(first, resolved);
   const sound = isStructurallySound(joined);
   return {
     content: joined,

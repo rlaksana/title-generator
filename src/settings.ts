@@ -150,7 +150,7 @@ export const DEFAULT_SETTINGS: TitleGeneratorSettings = {
     '- Convert <del> tags to ~~strikethrough~~\n' +
     '- Ensure URLs are properly formatted for auto-linking\n' +
     '- Remove any HTML tags that are not allowed in Gist\n' +
-    '- Rebuild copied visual layouts: an ASCII/box diagram, or a stack of short label lines joined by arrows (↓ → | ├), becomes ONE ```mermaid flowchart — short quoted labels, ≤15 nodes, no styling directives, no HTML\n' +
+    '- Rebuild copied visual layouts: an ASCII/box diagram, or a stack of short label lines joined by arrows (↓ → | ├), becomes ONE ```mermaid flowchart — short quoted labels (one shape per node), ≤15 nodes, no styling directives, no HTML\n' +
     '- Consecutive short label lines are layout items: emit them as a bullet list or table rows, never as separate paragraphs\n' +
     '- A heading whose text is only a number, amount or unit (e.g. `# **Rp1.000.000.000**`) is a copied stat card: emit it as a table row or `**label:** value`, never as a heading\n' +
     '- A collapsed UI widget (tab-like runs such as `10 ribu50 ribu...`, selectable chips) becomes a table; include only values present in the text — never compute or invent missing ones\n' +

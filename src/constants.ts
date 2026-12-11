@@ -52,6 +52,7 @@ export const GFM_REPAIR_PROMPT =
   'Return exactly ONE fenced ```mermaid block and nothing else.\n' +
   '- Keep every node, edge and label from the input; keep its diagram type unless the input has none\n' +
   '- Use short alphanumeric node ids and quote every label: A["Label"]\n' +
+  '- One shape per node: A["Label"]. Two shapes on one node (`A["x"]("y")`) is a parse error\n' +
   '- Process/architecture: `flowchart TD` or `flowchart LR`. Arrows: -->, ---, -.->, ==>. Edge label: A -->|"text"| B\n' +
   '- No HTML except <br/> inside quoted labels. No click, no %%{init}%%, no style/class directives\n' +
   '- Max 20 nodes. If the input is not a diagram, return only NONE';

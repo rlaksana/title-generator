@@ -141,7 +141,7 @@ function repairMermaidBlock(raw: string[]): MermaidRepair | null {
     if (/^subgraph\b/i.test(t)) {
       if (t.replace(/^subgraph\b/i, '').trim() === '') return null; // untitled
       const line = quoteLabels(normalizeArrows(t));
-      if (!balanced(line)) return null;
+      if (!balanced(line) || hasStackedShape(line)) return null;
       depth++;
       out.push(indent + line);
       continue;
@@ -156,6 +156,7 @@ function repairMermaidBlock(raw: string[]): MermaidRepair | null {
     const line = quoteLabels(normalizeArrows(t));
     if (!balanced(line) || !quotesAreDelimiters(line)) return null;
     if (hasHtmlOutsideQuotes(line)) return null;
+    if (hasStackedShape(line)) return null;
     if (!looksLikeFlowLine(line)) return null;
     out.push(indent + line);
   }
@@ -234,6 +235,31 @@ function balanced(line: string): boolean {
     }
   }
   return stack.length === 0 && !inQuote;
+}
+
+/** A node carries exactly one shape. `K["a"]("b")` pairs every bracket, so the
+ *  invariants above miss it, but mermaid rejects it with "got 'PS'" — the
+ *  error GitHub shows as "Unable to render". After a shape closes, only a
+ *  link, `:::class`, `&`, `;` or end-of-line may follow. Quote-aware, so
+ *  parentheses inside a label are not counted. */
+function hasStackedShape(line: string): boolean {
+  let inQuote = false;
+  let closed = false;
+  for (const ch of line) {
+    if (ch === '"') {
+      inQuote = !inQuote;
+      closed = false;
+      continue;
+    }
+    if (inQuote) continue;
+    if (closed) {
+      if (/\s/.test(ch)) continue;
+      if (/[\[({]/.test(ch)) return true;
+      closed = false;
+    }
+    if (ch === ']' || ch === ')' || ch === '}') closed = true;
+  }
+  return false;
 }
 
 /** Double quotes may only delimit labels: a node label (`["text"]`) or an
