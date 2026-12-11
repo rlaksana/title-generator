@@ -1270,6 +1270,7 @@ class ApiKeyPromptModal extends Modal {
   private needsGist: boolean;
   private onComplete: (success: boolean) => void;
   private updateInputVisibility: () => void = () => {};
+  private completed = false;
 
   constructor(
     app: App,
@@ -1437,8 +1438,8 @@ class ApiKeyPromptModal extends Modal {
       .addButton((btn) => {
         btn.setButtonText('Cancel');
         btn.onClick(() => {
+          this.finish(false);
           this.close();
-          this.onComplete(false);
         });
       })
       .addButton((btn) => {
@@ -1463,13 +1464,23 @@ class ApiKeyPromptModal extends Modal {
             showProblem('Please enter a GitHub Personal Access Token');
             return;
           }
+          this.finish(true);
           this.close();
-          this.onComplete(true);
         });
       });
   }
 
+  // Resolve the awaited promise exactly once, whichever way the modal closes.
+  private finish(success: boolean) {
+    if (this.completed) return;
+    this.completed = true;
+    this.onComplete(success);
+  }
+
   onClose() {
+    // Escape / backdrop dismiss must still resolve the awaited promise,
+    // otherwise the paste single-flight guard stays latched forever.
+    this.finish(false);
     const { contentEl } = this;
     contentEl.empty();
   }
